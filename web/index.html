@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slewbox | Synth Studio</title>
+<style>
+:root { color-scheme: light; --paper:#f8f8f8; --ink:#0d120f; --green:#1f6b3a; --line:#dcdedb; --muted:#4f5e54; --mono:ui-monospace, SFMono-Regular, Consolas, monospace; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.45 system-ui,sans-serif; }
+button,input { font:inherit; }
+button { background:white; border:1px solid var(--line); border-radius:5px; color:inherit; padding:.57rem .85rem; cursor:pointer; }
+button:hover { border-color:var(--green); color:var(--green); }
+button:disabled { opacity:.55; cursor:default; }
+button:focus-visible,input:focus-visible { outline:2px solid var(--green); outline-offset:3px; }
+.primary { background:var(--green); border-color:var(--green); color:white; }
+.primary:hover { background:#164c29; color:white; }
+header { border-bottom:1px solid var(--line); }
+.top,main { max-width:1250px; margin:auto; padding:0 clamp(14px,4vw,52px); }
+.top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; min-height:70px; padding-block:10px; }
+.brand { margin:0; font-size:1.7rem; letter-spacing:-.08em; font-weight:800; }
+.brand span { color:var(--green); }
+.actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+main { padding-block:30px; }
+.heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:15px; }
+h2,h3,p { margin:0; }
+.heading h2 { font-size:clamp(1.75rem,4vw,2.6rem); letter-spacing:-.065em; line-height:1.12; }
+.meta,output,code { font-family:var(--mono); font-size:.74rem; }
+.meta { color:var(--muted); }
+.surface { border:1px solid var(--line); border-radius:9px; background:white; padding:16px; min-width:0; }
+.patchline { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; border-bottom:1px solid var(--line); padding-bottom:14px; }
+.engine { font-family:var(--mono); text-transform:uppercase; font-size:.78rem; }
+.engine[aria-pressed="true"] { border-color:var(--green); background:#e5f1e8; color:#154c29; }
+.workspace { display:grid; grid-template-columns:1.15fr 1fr; gap:14px; margin:14px 0; }
+.parameters { display:grid; gap:14px; }
+fieldset { border:0; padding:0; margin:0; min-width:0; }
+legend { font-weight:700; padding:0; margin-bottom:6px; font-size:.88rem; }
+.knobs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px 16px; }
+.param { display:grid; grid-template-columns:1fr auto; gap:2px 4px; align-items:center; font-size:.8rem; }
+.param input { grid-column:1/-1; width:100%; margin:0; accent-color:var(--green); }
+.param output { color:var(--green); }
+.scopes { display:grid; grid-template-rows:1fr 1fr; gap:12px; }
+.scope { background:var(--ink); color:#ecf4ee; border-radius:9px; padding:13px; min-width:0; overflow:hidden; }
+.scope h3 { font-size:.78rem; font-weight:600; margin-bottom:6px; }
+.scope canvas { display:block; width:100%; height:clamp(100px,18vw,148px); }
+.axis { display:flex; justify-content:space-between; color:#b2c9b8; margin-top:4px; }
+.keyboardHead { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:6px; margin-bottom:12px; }
+h3 { font-size:1rem; }
+.keys { position:relative; display:flex; height:128px; touch-action:none; user-select:none; }
+.key { display:flex; align-items:flex-end; justify-content:center; font:clamp(.56rem,1.4vw,.75rem) var(--mono); padding:0 0 9px; border-radius:0 0 5px 5px; }
+.white { flex:1; background:#fff; border:1px solid var(--line); margin-right:2px; }
+.white:last-child { margin-right:0; }
+.black { position:absolute; top:0; width:4.6%; height:61%; transform:translateX(-50%); background:#19221c; color:#fff; z-index:1; border-color:#19221c; }
+.key.active { background:var(--green); color:#fff; border-color:var(--green); }
+.key:focus-visible { z-index:2; outline-offset:0; }
+.render { margin-top:14px; }
+.render form { display:grid; grid-template-columns:minmax(0,1fr) 100px auto; gap:10px; align-items:end; margin-top:10px; }
+.render label { display:grid; gap:4px; font-size:.8rem; }
+.render input { min-width:0; width:100%; padding:.55rem .65rem; border:1px solid var(--line); border-radius:5px; }
+.status { min-height:1.4em; margin-top:10px; color:var(--muted); }
+.status.error { color:#9d2626; }
+@media(max-width:760px) { .workspace { grid-template-columns:1fr; } .scopes { grid-template:1fr / 1fr 1fr; } }
+@media(max-width:480px) { .render form { grid-template-columns:minmax(0,1fr) auto; } .render label:first-child { grid-column:1/-1; } .keys { height:100px; } .surface { padding:12px; } }
+</style>
+</head>
+<body>
+<header><div class="top">
+    <h1 class="brand">slewbox<span>.</span></h1>
+    <div class="actions"><span class="meta">v0.1.0</span><button id="midi" type="button">Enable MIDI</button>
+    <button id="audio" class="primary" type="button">Start audio</button></div>
+</div></header>
+<main>
+    <div class="heading"><h2>Synth studio</h2><span class="meta">48 kHz / 16 voices</span></div>
+    <section class="surface" aria-label="Patch">
+        <div class="patchline">
+            <div class="actions" id="engines" aria-label="Presets"></div>
+            <div class="actions">
+                <button id="import" type="button">Import JSON</button>
+                <button id="export" type="button">Export JSON</button>
+                <input id="file" type="file" accept=".json,application/json" hidden>
+            </div>
+        </div>
+        <div class="workspace">
+            <div class="parameters" id="params"></div>
+            <div class="scopes">
+                <section class="scope"><h3>Oscilloscope</h3>
+                    <canvas id="wave" aria-label="Live waveform"></canvas>
+                    <div class="axis meta"><span>0 ms</span><span>21 ms</span></div>
+                </section>
+                <section class="scope"><h3>Spectrum</h3>
+                    <canvas id="fft" aria-label="Live FFT magnitude"></canvas>
+                    <div class="axis meta"><span>0 Hz</span><span>12 kHz</span><span>24 kHz</span></div>
+                </section>
+            </div>
+        </div>
+        <div class="keyboardHead"><h3>Keyboard</h3><span class="meta">C4 to B5 / follow the key labels</span></div>
+        <div class="keys" id="keys"></div>
+    </section>
+    <section class="surface render">
+        <h3>Render sequence</h3>
+        <form id="render">
+            <label>MIDI note : start : duration
+                <input id="sequence" value="60:0:0.42,64:0:0.42,67:0:0.42,72:0.45:0.55" required>
+            </label>
+            <label>Seconds<input id="seconds" inputmode="decimal" placeholder="Auto"></label>
+            <button class="primary" type="submit">Download WAV</button>
+        </form>
+    </section>
+    <p id="status" class="status meta" role="status"></p>
+</main>
+<script type="module">
+import {RATE, MAX_SECONDS, PARAMS, ENGINES, preset, validatePatch, frameAt,
+    decimal, parseSequence, schedule, wavPCM16} from "./slewbox-worklet.js";
+
+const byId = id => document.getElementById(id);
+const status = byId("status");
+function report(message, error = false) {
+    status.textContent = message;
+    status.classList.toggle("error", error);
+}
+const showError = error => report(error.message || String(error), true);
+const moduleURL = new URL("./slewbox-worklet.js", document.baseURI);
+const nodeFor = (context, patch, events = []) => new AudioWorkletNode(context, "slewbox", {
+    numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+    processorOptions: {patch, events},
+});
+
+let patch = preset("saw");
+let context, audioPromise, synth, analyser;
+async function startAudio() {
+    if (!audioPromise) {
+        const live = new AudioContext({sampleRate: RATE, latencyHint: "interactive"});
+        context = live;
+        audioPromise = (async () => {
+            const resume = live.resume();
+            await Promise.all([resume, live.audioWorklet.addModule(moduleURL)]);
+            synth = nodeFor(live, patch);
+            synth.onprocessorerror = () => report("The audio processor stopped. Reload the studio to restart it.", true);
+            analyser = live.createAnalyser();
+            analyser.fftSize = 2048;
+            synth.connect(analyser).connect(live.destination);
+            byId("audio").textContent = "Audio ready";
+            byId("audio").disabled = true;
+        })().catch(error => {
+            audioPromise = undefined;
+            live.close().catch(() => {});
+            throw error;
+        });
+    } else if (context.state !== "running") {
+        await context.resume();
+    }
+    return audioPromise;
+}
+byId("audio").onclick = () => startAudio().then(() => report("Audio ready. Play a note."), showError);
+
+const engineButtons = new Map(), controls = new Map();
+for (const engine of ENGINES) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "engine";
+    button.textContent = engine;
+    button.onclick = () => setPatch(preset(engine));
+    byId("engines").append(button);
+    engineButtons.set(engine, button);
+}
+const groups = [
+    ["Tone", ["cutoffHz", "resonance", "drive", "gain"]],
+    ["Envelope", ["attackSec", "decaySec", "sustain", "releaseSec"]],
+    ["Oscillators and grains", ["detuneCents", "fmRatio", "fmIndex", "grainSizeMs", "grainDensity"]],
+];
+for (const [name, fields] of groups) {
+    const group = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    const knobs = document.createElement("div");
+    legend.textContent = name;
+    knobs.className = "knobs";
+    for (const key of fields) {
+        const [min, max, step, title] = PARAMS[key];
+        const label = document.createElement("label");
+        const text = document.createElement("span");
+        const value = document.createElement("output");
+        const input = document.createElement("input");
+        label.className = "param";
+        text.textContent = title;
+        input.type = "range";
+        input.min = min; input.max = max; input.step = step;
+        input.setAttribute("aria-label", title);
+        input.oninput = () => {
+            patch[key] = input.valueAsNumber;
+            value.textContent = input.value;
+            synth?.port.postMessage({type: "patch", patch});
+        };
+        label.append(text, value, input);
+        knobs.append(label);
+        controls.set(key, {input, value});
+    }
+    group.append(legend, knobs);
+    byId("params").append(group);
+}
+function setPatch(next) {
+    patch = next;
+    for (const [engine, button] of engineButtons)
+        button.setAttribute("aria-pressed", String(engine === patch.engine));
+    for (const [key, {input, value}] of controls) {
+        input.value = patch[key];
+        value.textContent = patch[key];
+    }
+    synth?.port.postMessage({type: "patch", patch});
+}
+setPatch(patch);
+
+function download(data, type, name) {
+    const url = URL.createObjectURL(new Blob([data], {type}));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+byId("import").onclick = () => byId("file").click();
+byId("file").onchange = async ({target}) => {
+    try {
+        const file = target.files[0];
+        if (!file) return;
+        if (file.size > 65536) throw new Error("Patch exceeds 64 KiB");
+        setPatch(validatePatch(JSON.parse(await file.text())));
+        report("Patch imported.");
+    } catch (error) { showError(error); }
+    finally { target.value = ""; }
+};
+byId("export").onclick = () => download(JSON.stringify(patch, null, 2) + "\n",
+    "application/json", `slewbox-${patch.engine}.json`);
+
+const keys = new Map(), held = new Map(), bindings = new Map();
+const active = new Uint32Array(128);
+let token = 0;
+function release(source) {
+    const key = held.get(source);
+    if (!key) return;
+    held.delete(source);
+    if (key.sent) synth.port.postMessage({type: "off", id: key.id});
+    if (--active[key.pitch] === 0) keys.get(key.pitch)?.classList.remove("active");
+}
+function press(source, pitch, velocity = 1) {
+    release(source);
+    const key = {id: ++token, pitch, sent: false};
+    held.set(source, key);
+    ++active[pitch];
+    keys.get(pitch)?.classList.add("active");
+    startAudio().then(() => {
+        if (held.get(source) !== key) return;
+        key.sent = true;
+        synth.port.postMessage({type: "on", id: key.id, pitch, velocity});
+    }, error => {
+        if (held.get(source) === key) release(source);
+        showError(error);
+    });
+}
+
+const codes = [
+    "KeyZ", "KeyS", "KeyX", "KeyD", "KeyC", "KeyV", "KeyG", "KeyB", "KeyH", "KeyN", "KeyJ", "KeyM",
+    "KeyQ", "Digit2", "KeyW", "Digit3", "KeyE", "KeyR", "Digit5", "KeyT", "Digit6", "KeyY", "Digit7", "KeyU",
+];
+const names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+let whites = 0;
+codes.forEach((code, i) => {
+    const name = names[i % 12], pitch = 60 + i;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "key " + (name.includes("♯") ? "black" : "white");
+    if (name.length > 1) button.style.left = (whites * 100 / 14) + "%";
+    else ++whites;
+    button.textContent = code.replace(/^(Key|Digit)/, "");
+    button.title = name + (4 + Math.floor(i / 12));
+    button.setAttribute("aria-label", button.title + ", key " + button.textContent);
+    button.onpointerdown = event => {
+        if (event.button !== 0) return;
+        button.setPointerCapture(event.pointerId);
+        press("pointer-" + event.pointerId, pitch);
+    };
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+        button.addEventListener(type, event => release("pointer-" + event.pointerId));
+    button.onclick = event => {
+        if (event.detail !== 0) return;
+        const source = "button-" + pitch;
+        press(source, pitch);
+        setTimeout(() => release(source), 250);
+    };
+    byId("keys").append(button);
+    keys.set(pitch, button);
+    bindings.set(code, pitch);
+});
+window.addEventListener("keydown", event => {
+    if (event.target.closest?.("input,textarea,select,[contenteditable]") ||
+        event.metaKey || event.ctrlKey || event.altKey || !bindings.has(event.code)) return;
+    event.preventDefault();
+    if (!event.repeat) press("key-" + event.code, bindings.get(event.code));
+});
+window.addEventListener("keyup", event => release("key-" + event.code));
+window.addEventListener("blur", () => {
+    for (const source of held.keys()) if (!source.startsWith("midi:")) release(source);
+});
+
+byId("midi").onclick = async () => {
+    try {
+        if (!navigator.requestMIDIAccess) throw new Error("Web MIDI is unavailable in this browser.");
+        await startAudio();
+        const midi = await navigator.requestMIDIAccess();
+        function wire(input) {
+            const prefix = "midi:" + input.id + "/";
+            if (input.state === "disconnected") {
+                input.onmidimessage = null;
+                for (const source of held.keys()) if (source.startsWith(prefix)) release(source);
+                return;
+            }
+            input.onmidimessage = ({data}) => {
+                if (data.length < 3) return;
+                const kind = data[0] & 0xf0;
+                const channel = prefix + (data[0] & 15) + "/";
+                const source = channel + data[1];
+                if (kind === 0x90 && data[2]) press(source, data[1], data[2] / 127);
+                else if (kind === 0x80 || kind === 0x90) release(source);
+                else if (kind === 0xb0 && (data[1] === 120 || data[1] === 123))
+                    for (const key of held.keys()) if (key.startsWith(channel)) release(key);
+            };
+        }
+        for (const input of midi.inputs.values()) wire(input);
+        midi.onstatechange = ({port}) => {
+            if (port?.type === "input") wire(port);
+        };
+        byId("midi").disabled = true;
+        byId("midi").textContent = "MIDI enabled";
+        report(midi.inputs.size ? "MIDI input ready." : "MIDI enabled. Connect a controller to play.");
+    } catch (error) { showError(error); }
+};
+
+const wave = new Float32Array(2048), bins = new Uint8Array(1024);
+const waveCanvas = byId("wave"), fftCanvas = byId("fft");
+function grid(canvas, columns) {
+    const scale = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(canvas.clientWidth * scale));
+    const h = Math.max(1, Math.round(canvas.clientHeight * scale));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = "#2d4033";
+    ctx.lineWidth = scale;
+    ctx.beginPath();
+    for (let i = 0; i <= columns; ++i) { ctx.moveTo(w * i / columns, 0); ctx.lineTo(w * i / columns, h); }
+    for (let i = 0; i <= 4; ++i) { ctx.moveTo(0, h * i / 4); ctx.lineTo(w, h * i / 4); }
+    ctx.stroke();
+    return ctx;
+}
+function draw() {
+    analyser?.getFloatTimeDomainData(wave);
+    analyser?.getByteFrequencyData(bins);
+    const trace = grid(waveCanvas, 8);
+    trace.strokeStyle = "#83d49d";
+    trace.lineWidth *= 1.5;
+    trace.beginPath();
+    for (let i = 0; i < 1024; ++i) {
+        const x = i * waveCanvas.width / 1023, y = (0.5 - 0.46 * wave[i]) * waveCanvas.height;
+        if (i === 0) trace.moveTo(x, y);
+        else trace.lineTo(x, y);
+    }
+    trace.stroke();
+    const spectrum = grid(fftCanvas, 8);
+    spectrum.fillStyle = "#73bd8a";
+    const width = fftCanvas.width / 128;
+    for (let i = 0; i < 128; ++i) {
+        let value = 0;
+        for (let j = 0; j < 8; ++j) value = Math.max(value, bins[i * 8 + j]);
+        const height = fftCanvas.height * value / 255;
+        spectrum.fillRect(i * width, fftCanvas.height - height, width * 0.75, height);
+    }
+    requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+byId("render").onsubmit = async event => {
+    event.preventDefault();
+    const button = event.submitter || event.currentTarget.querySelector("button");
+    button.disabled = true;
+    try {
+        const snapshot = {...patch};
+        const notes = parseSequence(byId("sequence").value);
+        const seconds = byId("seconds").value.trim();
+        const autoLength = notes.reduce((end, n) =>
+            Math.max(end, Math.min(MAX_SECONDS, n.start + n.duration + snapshot.releaseSec)), 1 / RATE);
+        const length = seconds ? decimal(seconds) : autoLength;
+        if (length < 1 / RATE || length > MAX_SECONDS)
+            throw new Error("Seconds must be between one sample and 600.");
+        const offline = new OfflineAudioContext(2, frameAt(length), RATE);
+        report("Rendering WAV...");
+        await offline.audioWorklet.addModule(moduleURL);
+        nodeFor(offline, snapshot, schedule(notes)).connect(offline.destination);
+        const audio = await offline.startRendering();
+        download(wavPCM16(audio), "audio/wav", `slewbox-${snapshot.engine}.wav`);
+        report(`Downloaded ${audio.length.toLocaleString()} stereo frames.`);
+    } catch (error) { showError(error); }
+    finally { button.disabled = false; }
+};
+</script>
+</body>
+</html>

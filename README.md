@@ -1,6 +1,19 @@
 # slewbox v0.1.0
 
+[![Live Synth Studio](https://img.shields.io/badge/Live_Studio-GitHub_Pages-1f6b3a)](https://aarushvan.github.io/slewbox/)
+
 A C++20 WAV renderer and zero-build browser synthesizer. Both use 48 kHz stereo audio, 16 voices, and the same JSON patches and sequence timing.
+
+**[Play the live Web AudioWorklet synth studio](https://aarushvan.github.io/slewbox/)**
+
+```mermaid
+flowchart LR
+    In["JSON Patch + Sequence / Web MIDI"] --> Core["16-Voice Engine (saw / granular / fm / sub)"]
+    Core --> Filter["2x Oversampled Chamberlin SVF"]
+    Filter --> Env["ADSR Envelope + tanh Drive"]
+    Env --> OutWeb["Web AudioWorklet (48 kHz live + WAV export)"]
+    Env --> OutCli["C++20 CLI (PCM16 stereo RIFF WAV)"]
+```
 
 ## Native renderer
 

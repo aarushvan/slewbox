@@ -37,7 +37,7 @@ void render_command(std::span<char*> args) {
         auto* field = flag == "--patch" ? &patchName : flag == "--out" ? &output :
                       flag == "--note" ? &note : flag == "--seq" ? &sequence :
                       flag == "--seconds" ? &seconds : nullptr;
-        if (!field || *field || i + 1 == args.size())
+        if (!field || *field || i + 1 == args.size() || std::string_view{args[i + 1]}.starts_with("--"))
             throw std::invalid_argument("unknown, repeated or incomplete option: " + std::string(flag));
         *field = args[++i];
     }
@@ -45,23 +45,19 @@ void render_command(std::span<char*> args) {
         throw std::invalid_argument("supply --patch and --out, with at most one of --note and --seq");
 
     const auto patch = load_patch(*patchName);
-    double length = seconds ? sb::detail::number(*seconds) : 2;
+    const double length = seconds ? sb::detail::number(*seconds) : 2;
     if (length < 1.0 / sb::sample_rate || length > sb::max_seconds)
         throw std::invalid_argument("--seconds must be between one sample and 600 seconds");
 
     std::vector<sb::Note> notes;
-    if (sequence) {
-        notes = sb::parse_sequence(*sequence);
-        if (!seconds) {
-            length = 1.0 / sb::sample_rate;
-            for (const auto& n : notes)
-                length = std::max(length, std::min(sb::max_seconds, n.start + n.duration + patch.releaseSec));
-        }
-    } else {
+    if (sequence) notes = sb::parse_sequence(*sequence);
+    else {
         notes.push_back({note ? sb::parse_pitch(*note) : 60, 0, std::min(0.75, length * 0.75)});
     }
 
-    const auto samples = sb::render(patch, notes, sb::frame_at(length));
+    const auto events = sb::schedule(notes);
+    const auto frames = sequence && !seconds ? sb::sequence_frames(events, patch) : sb::frame_at(length);
+    const auto samples = sb::render_events(patch, events, frames);
     std::ofstream wav(std::string{*output}, std::ios::binary);
     if (!wav) throw std::runtime_error("cannot open output: " + std::string(*output));
     sb::write_wav_pcm16(wav, samples);

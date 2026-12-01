@@ -92,6 +92,11 @@ export function schedule(notes) {
     return events;
 }
 
+export function sequenceFrames(events, patch) {
+    if (!events.length) return 1;
+    return Math.min(frameAt(MAX_SECONDS), events[events.length - 1].frame + frameAt(patch.releaseSec));
+}
+
 const wrap = x => x - Math.floor(x);
 function polyBlep(phase, step) {
     if (phase < step) {
@@ -113,7 +118,11 @@ class Envelope {
     value = 0;
 
     begin(p) { this.value = 0; this.stage = ATTACK; this.remaining = frameAt(p.attackSec); }
-    stop(p) { this.stage = RELEASE; this.remaining = frameAt(p.releaseSec); }
+    stop(p) {
+        this.remaining = frameAt(p.releaseSec);
+        this.stage = this.remaining ? RELEASE : OFF;
+        if (this.stage === OFF) this.value = 0;
+    }
 
     tick(p) {
         for (;;) {
@@ -123,6 +132,7 @@ class Envelope {
             if (this.remaining) {
                 this.value += (target - this.value) / this.remaining;
                 --this.remaining;
+                if (this.stage === RELEASE && !this.remaining) this.stage = OFF;
                 return this.value;
             }
             this.value = target;
@@ -130,7 +140,7 @@ class Envelope {
                 this.stage = DECAY;
                 this.remaining = frameAt(p.decaySec);
             } else {
-                this.stage = this.stage === DECAY ? SUSTAIN : OFF;
+                this.stage = SUSTAIN;
             }
         }
     }
@@ -368,6 +378,7 @@ if (typeof registerProcessor === "function") {
 
 export function wavPCM16(audio) {
     const size = audio.length * 4;
+    if (size > 0xffffffff - 36) throw new RangeError("WAV exceeds the RIFF size limit");
     const buffer = new ArrayBuffer(44 + size);
     const wav = new DataView(buffer);
     const tag = (offset, text) => {

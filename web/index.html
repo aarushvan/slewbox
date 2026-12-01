@@ -110,7 +110,7 @@ h3 { font-size:1rem; }
 </main>
 <script type="module">
 import {RATE, MAX_SECONDS, PARAMS, ENGINES, preset, validatePatch, frameAt,
-    decimal, parseSequence, schedule, wavPCM16} from "./slewbox-worklet.js";
+    decimal, parseSequence, schedule, sequenceFrames, wavPCM16} from "./slewbox-worklet.js";
 
 const byId = id => document.getElementById(id);
 const status = byId("status");
@@ -386,17 +386,19 @@ byId("render").onsubmit = async event => {
     button.disabled = true;
     try {
         const snapshot = {...patch};
-        const notes = parseSequence(byId("sequence").value);
+        const events = schedule(parseSequence(byId("sequence").value));
         const seconds = byId("seconds").value.trim();
-        const autoLength = notes.reduce((end, n) =>
-            Math.max(end, Math.min(MAX_SECONDS, n.start + n.duration + snapshot.releaseSec)), 1 / RATE);
-        const length = seconds ? decimal(seconds) : autoLength;
-        if (length < 1 / RATE || length > MAX_SECONDS)
-            throw new Error("Seconds must be between one sample and 600.");
-        const offline = new OfflineAudioContext(2, frameAt(length), RATE);
+        let frames = sequenceFrames(events, snapshot);
+        if (seconds) {
+            const length = decimal(seconds);
+            if (length < 1 / RATE || length > MAX_SECONDS)
+                throw new Error("Seconds must be between one sample and 600.");
+            frames = frameAt(length);
+        }
+        const offline = new OfflineAudioContext(2, frames, RATE);
         report("Rendering WAV...");
         await offline.audioWorklet.addModule(moduleURL);
-        nodeFor(offline, snapshot, schedule(notes)).connect(offline.destination);
+        nodeFor(offline, snapshot, events).connect(offline.destination);
         const audio = await offline.startRendering();
         download(wavPCM16(audio), "audio/wav", `slewbox-${snapshot.engine}.wav`);
         report(`Downloaded ${audio.length.toLocaleString()} stereo frames.`);

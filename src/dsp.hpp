@@ -279,6 +279,11 @@ inline std::vector<Event> schedule(std::span<const Note> notes) {
     return events;
 }
 
+inline std::uint32_t sequence_frames(std::span<const Event> events, const Patch& patch) {
+    if (events.empty()) return 1;
+    return std::min(frame_at(max_seconds), events.back().frame + frame_at(patch.releaseSec));
+}
+
 inline double wrap(double phase) { return phase - std::floor(phase); }
 
 inline double poly_blep(double phase, double step) {
@@ -303,7 +308,11 @@ struct Envelope {
     double value = 0;
 
     void begin(const Patch& p) { value = 0; stage = attack; remaining = frame_at(p.attackSec); }
-    void stop(const Patch& p) { stage = release; remaining = frame_at(p.releaseSec); }
+    void stop(const Patch& p) {
+        remaining = frame_at(p.releaseSec);
+        stage = remaining ? release : off;
+        if (stage == off) value = 0;
+    }
 
     double tick(const Patch& p) {
         for (;;) {
@@ -313,6 +322,7 @@ struct Envelope {
             if (remaining) {
                 value += (target - value) / remaining;
                 --remaining;
+                if (stage == release && !remaining) stage = off;
                 return value;
             }
             value = target;
@@ -320,7 +330,7 @@ struct Envelope {
                 stage = decay;
                 remaining = frame_at(p.decaySec);
             } else {
-                stage = stage == decay ? sustain : off;
+                stage = sustain;
             }
         }
     }
@@ -484,8 +494,7 @@ public:
     }
 };
 
-inline std::vector<Stereo> render(const Patch& patch, std::span<const Note> notes, std::uint32_t frames) {
-    const auto events = schedule(notes);
+inline std::vector<Stereo> render_events(const Patch& patch, std::span<const Event> events, std::uint32_t frames) {
     std::vector<Stereo> samples(frames);
     Synth synth(patch);
     std::size_t event = 0;
@@ -498,6 +507,10 @@ inline std::vector<Stereo> render(const Patch& patch, std::span<const Note> note
         samples[i] = synth.tick();
     }
     return samples;
+}
+
+inline std::vector<Stereo> render(const Patch& patch, std::span<const Note> notes, std::uint32_t frames) {
+    return render_events(patch, schedule(notes), frames);
 }
 
 inline void write_wav_pcm16(std::ostream& out, std::span<const Stereo> samples) {

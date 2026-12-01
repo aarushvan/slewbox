@@ -74,15 +74,15 @@ void envelope() {
     for (double expected : {0.25, 0.5, 0.75, 1.0, 0.875, 0.75, 0.625, 0.5, 0.5})
         check(env.tick(p) == expected, "incorrect attack, decay or sustain");
     env.stop(p);
-    for (double expected : {0.375, 0.25, 0.125, 0.0, 0.0})
+    for (double expected : {0.375, 0.25, 0.125, 0.0})
         check(env.tick(p) == expected, "release failed to reach zero");
-    check(env.stage == sb::Envelope::off, "voice remained engaged after release");
+    check(env.stage == sb::Envelope::off && env.tick(p) == 0, "voice remained engaged after release");
     p.attackSec = p.decaySec = p.releaseSec = 0;
     p.sustain = 0;
     env.begin(p);
     check(env.tick(p) == 0, "zero-duration decay failed to reach zero sustain");
     env.stop(p);
-    check(env.tick(p) == 0 && env.stage == sb::Envelope::off, "immediate release failed");
+    check(env.stage == sb::Envelope::off && env.tick(p) == 0, "immediate release failed");
 }
 
 void sequence() {
@@ -105,12 +105,22 @@ void sequence() {
           "overlapping notes with the same pitch did not retain independent gates");
     for (const char* input : {"", "128:0:1", "60:0:0", "60:-1:1", "60:600:1", "60:0:1,", "60:0:0.2:4"})
         rejects([&] { sb::parse_sequence(input); });
+
+    const auto tiny = sb::schedule(sb::parse_sequence("60:0.0000125:0.000001"));
+    auto shortRelease = patch;
+    shortRelease.releaseSec = 0.6 / sb::sample_rate;
+    check(tiny[0].frame == 1 && tiny[1].frame == 2 &&
+          sb::sequence_frames(tiny, shortRelease) == 3, "short note or release was cut off");
+    const auto limit = sb::schedule(sb::parse_sequence("60:599:1"));
+    check(sb::sequence_frames(limit, patch) == sb::frame_at(sb::max_seconds),
+          "automatic duration exceeded the render limit");
 }
 
 void wave_file() {
     std::ostringstream stream(std::ios::binary);
-    const std::array samples{sb::Stereo{-1, 1}, sb::Stereo{0, 0}, sb::Stereo{0.5f, -0.5f},
-                             sb::Stereo{std::numeric_limits<float>::infinity(), 0}};
+    const std::array samples{sb::Stereo{-2, 2}, sb::Stereo{0, 0}, sb::Stereo{0.5f, -0.5f},
+                             sb::Stereo{std::numeric_limits<float>::infinity(),
+                                        std::numeric_limits<float>::quiet_NaN()}};
     sb::write_wav_pcm16(stream, samples);
     const auto bytes = stream.str();
     check(bytes.size() == 44 + 4 * samples.size(), "wrong WAV file size");

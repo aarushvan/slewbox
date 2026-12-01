@@ -71,6 +71,8 @@ Every voice runs through a stereo, 2x oversampled Chamberlin low-pass filter, AD
 
 The native sample loop and worklet `process()` use bounded, preallocated DSP state and acquire no locks. The worklet handles the standard 128-frame render quantum and iterates over the actual buffer length. Offline note events use absolute sample positions. Live note messages enter at browser scheduling boundaries. The two implementations use the same algorithms and seed, with possible floating-point differences across C++ and JavaScript math libraries.
 
+Run `make test-web` with Node.js 20+ to compare worklet and CLI WAV output across the four engines. The parity test runs the processor directly and needs no browser or npm packages.
+
 ## Releases and license
 
 GitHub Actions builds and tests on macOS arm64 and Linux x86_64. A pushed `v*` tag publishes `slewbox-darwin-arm64`, `slewbox-linux-x86_64`, and `SHA256SUMS`. Downloaded binaries may need executable permissions restored with `chmod +x`.

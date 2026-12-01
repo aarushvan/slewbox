@@ -3,12 +3,15 @@ CXX = clang++
 endif
 CXXFLAGS ?= -std=c++20 -O2 -Wall -Wextra
 
-.PHONY: build test bench clean
+.PHONY: build test test-web bench clean
 
 build: build/slewbox
 
 test: build/dsp_test
 	./build/dsp_test
+
+test-web: build/slewbox
+	node tests/worklet_test.mjs ./build/slewbox
 
 bench: build/dsp_test
 	./build/dsp_test --bench

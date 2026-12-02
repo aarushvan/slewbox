@@ -1,5 +1,6 @@
-# slewbox v0.1.0
+# slewbox
 
+[![CI](https://github.com/aarushvan/slewbox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aarushvan/slewbox/actions/workflows/ci.yml)
 [![Live Synth Studio](https://img.shields.io/badge/Live_Studio-GitHub_Pages-1f6b3a)](https://aarushvan.github.io/slewbox/)
 
 A C++20 WAV renderer and zero-build browser synthesizer. Both use 48 kHz stereo audio, 16 voices, and the same JSON patches and sequence timing.
@@ -15,17 +16,13 @@ flowchart LR
     Env --> OutCli["C++20 CLI (PCM16 stereo RIFF WAV)"]
 ```
 
-## Native renderer
+## Quickstart
 
 Requires clang++ with a C++20 standard library and Make. Build on macOS or Linux.
 
 ```sh
 make build
-make test
-make bench
 ./build/slewbox version
-./build/slewbox preset granular > cloud.json
-./build/slewbox render --patch cloud.json --note 60 --seconds 2 --out cloud.wav
 ./build/slewbox render --patch fm --seq '60:0:0.4,64:0:0.4,67:0.4:0.8' --out melody.wav --json
 ```
 
@@ -71,7 +68,22 @@ Every voice runs through a stereo, 2x oversampled Chamberlin low-pass filter, AD
 
 The native sample loop and worklet `process()` use bounded, preallocated DSP state and acquire no locks. The worklet handles the standard 128-frame render quantum and iterates over the actual buffer length. Offline note events use absolute sample positions. Live note messages enter at browser scheduling boundaries. The two implementations use the same algorithms and seed, with possible floating-point differences across C++ and JavaScript math libraries.
 
-Run `make test-web` with Node.js 20+ to compare worklet and CLI WAV output across the four engines. The parity test runs the processor directly and needs no browser or npm packages.
+## Tests and benchmark
+
+Run `make test test-web` with Node.js 20+ for native DSP tests and worklet
+parity checks against the CLI. The parity suite runs the processor directly
+without a browser.
+
+Run `make -B bench` to build and time 240,000 frames per engine with all
+16 voices held. This measures the native DSP loop in memory. Results below
+are from an Apple M5 with Apple Clang 21.0.0 and `-O2`.
+
+| Engine | Frames/s | Real-time multiple |
+| --- | ---: | ---: |
+| Saw | 2,738,100 | 57.0438× |
+| Granular | 2,409,450 | 50.1968× |
+| FM | 2,857,010 | 59.5211× |
+| Sub | 4,624,750 | 96.3489× |
 
 ## Releases and license
 

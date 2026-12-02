@@ -67,6 +67,14 @@ try {
     const tiny = {...preset("saw"), attackSec: 0, releaseSec: 0.000032};
     compare(tiny, "60:0.0000125:0.000001", undefined, 4, "Automatic length");
 
+    const heldNotes = Array.from({length: 16}, (_, i) => `${48 + i}:0:${i === 0 ? 0.03 : 0.09}`);
+    const crowded = [...heldNotes, "72:0.02:0.06"].join(",");
+    const oldestReleasedLater = ["48:0:0.05", ...heldNotes.slice(1), "72:0.02:0.06"].join(",");
+    const patch = preset("saw");
+    assert.deepEqual(renderWorklet(patch, crowded, 4800), renderWorklet(patch, oldestReleasedLater, 4800),
+        "release for a stolen voice must leave its replacement playing");
+    compare(patch, crowded, 4800, 4800, "Voice stealing");
+
     const invalid = spawnSync(cli, ["render", "--patch", "saw", "--seconds", "0.001", "--out", "--json"],
         {cwd: dir, encoding: "utf8"});
     assert.equal(invalid.status, 1);
